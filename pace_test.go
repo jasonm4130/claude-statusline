@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -341,4 +342,37 @@ func TestPaceSampleWritePolicy(t *testing.T) {
 		t.Errorf("want 2 samples, got %d", len(h["5h"]))
 	}
 	_ = d
+}
+
+func TestNoLimitsStillSamplesPace(t *testing.T) {
+	d := paceEnv(t)
+	reset := time.Now().Add(2 * time.Hour).Unix()
+	p := &payload{CWD: d}
+	p.RateLimits = &struct {
+		FiveHour *window `json:"five_hour"`
+		SevenDay *window `json:"seven_day"`
+	}{&window{30, reset}, &window{20, reset}}
+
+	for _, s := range build(p, false) {
+		if strings.HasPrefix(s.text, icon5h) || strings.HasPrefix(s.text, icon7d) || strings.HasPrefix(s.text, overPace) {
+			t.Errorf("limit segment rendered: %q", s.text)
+		}
+	}
+
+	b, err := os.ReadFile(filepath.Join(d, paceStateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(draw(build(p, true)), icon5h) {
+		t.Fatal("limit segments missing without the flag")
+	}
+	var st paceState
+	if err := json.Unmarshal(b, &st); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"5h", "7d"} {
+		if st[label] == nil || len(st[label].Samples) == 0 {
+			t.Errorf("%s: no pace sample recorded", label)
+		}
+	}
 }

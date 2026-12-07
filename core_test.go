@@ -57,7 +57,7 @@ func BenchmarkRender(b *testing.B) {
 			b.Fatal(err)
 		}
 		os.Stdin = f
-		_ = render()
+		_ = render(true)
 		_ = f.Close()
 	}
 }
