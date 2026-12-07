@@ -108,19 +108,22 @@ var (
 )
 
 func main() {
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
+	showLimits := true
+	for _, arg := range os.Args[1:] {
+		switch arg {
 		case "--version", "-v", "version":
 			fmt.Printf("claude-statusline %s (%s, built %s)\n", version, commit, date)
 			os.Exit(0)
+		case "--no-limits":
+			showLimits = false
 		}
 	}
-	out := render()
+	out := render(showLimits)
 	_, _ = fmt.Fprintln(os.Stdout, out)
 	os.Exit(0)
 }
 
-func render() string {
+func render(showLimits bool) string {
 	data, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return fallback()
@@ -130,7 +133,7 @@ func render() string {
 	if err := json.Unmarshal(data, &p); err != nil {
 		return fallback()
 	}
-	segs := build(&p)
+	segs := build(&p, showLimits)
 	if len(segs) == 0 {
 		return fallback()
 	}
@@ -157,7 +160,7 @@ func dirLabel(dir string) string {
 	return filepath.Base(filepath.Clean(dir))
 }
 
-func build(p *payload) []segment {
+func build(p *payload, showLimits bool) []segment {
 	var segs []segment
 
 	dir := p.Workspace.CurrentDir
@@ -193,7 +196,10 @@ func build(p *payload) []segment {
 	if s, ok := cacheSegmentFor(p, tail, time.Now()); ok {
 		segs = append(segs, s)
 	}
-	segs = append(segs, limitSegmentsWith(p, time.Now(), trackPaceFor(p, time.Now()))...)
+	hist := trackPaceFor(p, time.Now())
+	if showLimits {
+		segs = append(segs, limitSegmentsWith(p, time.Now(), hist)...)
+	}
 	return segs
 }
 
